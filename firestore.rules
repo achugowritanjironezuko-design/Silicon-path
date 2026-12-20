@@ -1,0 +1,290 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Hardened Global Primitives ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.uid == userId;
+    }
+
+    function isValidTrack(track) {
+      return track in [
+        'math-physics',
+        'graphics',
+        'parallel-cuda',
+        'ai-tensor',
+        'robotics-hardware'
+      ];
+    }
+
+    function isValidReferenceUrl(url) {
+      return url is string
+        && url.size() <= 300
+        && (url.size() == 0 || url.matches('^https?://.*$'));
+    }
+
+    function isValidSpecialization(spec) {
+      return spec in ['undecided', 'hardware', 'software'];
+    }
+
+    // ---- Entity Validation Blueprints ----
+    function isValidUserProfile(data, userId) {
+      return data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.studentName is string
+        && data.studentName.size() <= 80
+        && data.specialization is string
+        && data.specialization.size() <= 16
+        && isValidSpecialization(data.specialization)
+        && data.activeGrade is int
+        && data.activeGrade >= 5
+        && data.activeGrade <= 12
+        && data.completedLessonIds is list
+        && data.completedLessonIds.size() <= 40
+        && (data.completedLessonIds.size() == 0 || (data.completedLessonIds[0] is string && data.completedLessonIds[0].size() <= 64))
+        && data.exploredSimulations is list
+        && data.exploredSimulations.size() <= 5
+        && (data.exploredSimulations.size() == 0 || (data.exploredSimulations[0] is string && data.exploredSimulations[0].size() <= 32))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQuizAnswer(data, userId, lessonId) {
+      return data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.lessonId is string
+        && data.lessonId.size() >= 1
+        && data.lessonId.size() <= 64
+        && data.lessonId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.lessonId == lessonId
+        && data.selectedIndex is int
+        && data.selectedIndex >= 0
+        && data.selectedIndex <= 10
+        && data.correct is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data, userId) {
+      return data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.grade is int
+        && data.grade >= 5
+        && data.grade <= 12
+        && data.track is string
+        && data.track.size() <= 32
+        && isValidTrack(data.track)
+        && data.summary is string
+        && data.summary.size() >= 1
+        && data.summary.size() <= 1000
+        && isValidReferenceUrl(data.referenceUrl)
+        && data.skills is list
+        && data.skills.size() <= 8
+        && (data.skills.size() == 0 || (data.skills[0] is string && data.skills[0].size() <= 40))
+        && data.completedDate is string
+        && data.completedDate.size() == 10
+        && data.completedDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---- Collection Rules ----
+    match /users/{userId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && incoming().keys().hasAll([
+          'ownerId',
+          'studentName',
+          'specialization',
+          'activeGrade',
+          'completedLessonIds',
+          'exploredSimulations',
+          'createdAt',
+          'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'ownerId',
+          'studentName',
+          'specialization',
+          'activeGrade',
+          'completedLessonIds',
+          'exploredSimulations',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'studentName',
+            'specialization',
+            'activeGrade',
+            'completedLessonIds',
+            'exploredSimulations',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      // Subcollection: quizAnswers
+      match /quizAnswers/{lessonId} {
+        allow get: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(lessonId);
+
+        allow list: if isVerifiedOwner(userId)
+          && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(lessonId)
+          && incoming().keys().hasAll([
+            'ownerId',
+            'lessonId',
+            'selectedIndex',
+            'correct',
+            'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId',
+            'lessonId',
+            'selectedIndex',
+            'correct',
+            'updatedAt'
+          ])
+          && isValidQuizAnswer(incoming(), userId, lessonId)
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(lessonId)
+          && isValidQuizAnswer(incoming(), userId, lessonId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().lessonId == existing().lessonId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'selectedIndex',
+            'correct',
+            'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(lessonId);
+      }
+
+      // Subcollection: projects
+      match /projects/{projectId} {
+        allow get: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(projectId);
+
+        allow list: if isVerifiedOwner(userId)
+          && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(projectId)
+          && incoming().keys().hasAll([
+            'ownerId',
+            'title',
+            'grade',
+            'track',
+            'summary',
+            'referenceUrl',
+            'skills',
+            'completedDate',
+            'createdAt',
+            'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId',
+            'title',
+            'grade',
+            'track',
+            'summary',
+            'referenceUrl',
+            'skills',
+            'completedDate',
+            'createdAt',
+            'updatedAt'
+          ])
+          && isValidProject(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(projectId)
+          && isValidProject(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'grade',
+            'track',
+            'summary',
+            'referenceUrl',
+            'skills',
+            'completedDate',
+            'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(projectId);
+      }
+    }
+  }
+}

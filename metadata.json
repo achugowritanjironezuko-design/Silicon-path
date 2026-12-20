@@ -1,0 +1,6 @@
+{
+  "name": "Silicon Path",
+  "description": "An interactive grade 5–12 engineering academy helping students build the math, graphics, CUDA, robotics, and silicon skills needed to become NVIDIA engineers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

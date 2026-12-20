@@ -1,0 +1,202 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Stores a student's non-PII curriculum progress across grades 5 through 12.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the student owning this profile."
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "Optional display name shown on the student portfolio summary."
+        },
+        "specialization": {
+          "type": "string",
+          "enum": ["undecided", "hardware", "software"],
+          "description": "Chosen NVIDIA engineering specialization track."
+        },
+        "activeGrade": {
+          "type": "integer",
+          "description": "Currently selected grade level between 5 and 12."
+        },
+        "completedLessonIds": {
+          "type": "array",
+          "description": "Bounded list (max 40) of completed lesson IDs."
+        },
+        "exploredSimulations": {
+          "type": "array",
+          "description": "Bounded list (max 5) of simulation IDs the student interacted with."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "studentName",
+        "specialization",
+        "activeGrade",
+        "completedLessonIds",
+        "exploredSimulations",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "QuizAnswer": {
+      "title": "QuizAnswer",
+      "description": "Records a student's latest answer and correctness for a specific curriculum lesson quiz.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the student."
+        },
+        "lessonId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Lesson identifier matching the document ID."
+        },
+        "selectedIndex": {
+          "type": "integer",
+          "description": "Zero-based option index chosen by the student."
+        },
+        "correct": {
+          "type": "boolean",
+          "description": "Whether the selected option matched the lesson answer key."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest attempt."
+        }
+      },
+      "required": [
+        "ownerId",
+        "lessonId",
+        "selectedIndex",
+        "correct",
+        "updatedAt"
+      ]
+    },
+    "PortfolioProject": {
+      "title": "PortfolioProject",
+      "description": "A student-logged engineering project entry in their Silicon Path portfolio.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the student owning this project."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Concise title of the engineering project."
+        },
+        "grade": {
+          "type": "integer",
+          "description": "Grade level associated with this project (5–12)."
+        },
+        "track": {
+          "type": "string",
+          "enum": [
+            "math-physics",
+            "graphics",
+            "parallel-cuda",
+            "ai-tensor",
+            "robotics-hardware"
+          ],
+          "description": "Primary engineering discipline track."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Description of what was built, measured, and learned."
+        },
+        "referenceUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Optional external project link."
+        },
+        "skills": {
+          "type": "array",
+          "description": "Bounded list (max 8) of skill tags practiced."
+        },
+        "completedDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "ISO calendar date (YYYY-MM-DD) when the project was logged."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "grade",
+        "track",
+        "summary",
+        "referenceUrl",
+        "skills",
+        "completedDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private student progress profile storing active grade, completed lesson IDs, and explored simulations."
+    },
+    "/users/{userId}/quizAnswers/{lessonId}": {
+      "schema": {
+        "$ref": "#/entities/QuizAnswer"
+      },
+      "description": "Student quiz attempts keyed by lesson ID."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": {
+        "$ref": "#/entities/PortfolioProject"
+      },
+      "description": "Student engineering portfolio entries supporting create, update, and delete."
+    }
+  }
+}
